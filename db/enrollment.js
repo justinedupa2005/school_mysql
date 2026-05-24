@@ -24,15 +24,66 @@ router.get("/", (req, res) => {
 // SEARCH student by idno
 router.get("/student/:idno", (req, res) => {
     let conn = connect();
-    conn.query(
-        `SELECT s.*, c.course_code, c.course_desc 
-         FROM \`students\` s
-         LEFT JOIN \`course\` c ON s.course_id = c.course_id
-         WHERE s.idno = ?`,
-        [req.params.idno], (err, rows) => {
+
+    const studentSql = `
+        SELECT s.*, c.course_code, c.course_desc 
+        FROM students s
+        LEFT JOIN course c ON s.course_id = c.course_id
+        WHERE s.idno = ?
+    `;
+
+    conn.query(studentSql, [req.params.idno], (err, studentRows) => {
         if (err) return res.status(500).json(err);
-        if (rows.length === 0) return res.status(404).json({ message: 'Student not found' });
-        return res.json(rows[0]);
+
+        if (studentRows.length === 0) {
+            return res.status(404).json({ message: 'Student not found' });
+        }
+
+        const student = studentRows[0];
+
+        const latestEnrollSql = `
+            SELECT * 
+            FROM enrollment
+            WHERE student_id = ?
+            AND status = 'enrolled'
+            ORDER BY enroll_id DESC
+            LIMIT 1
+        `;
+
+        conn.query(latestEnrollSql, [student.id], (err2, enrollRows) => {
+            if (err2) return res.status(500).json(err2);
+
+            if (enrollRows.length === 0) {
+                return res.json({
+                    student: student,
+                    enroll_id: null,
+                    enrolledSubjects: []
+                });
+            }
+
+            const enroll_id = enrollRows[0].enroll_id;
+
+            const subjectsSql = `
+                SELECT so.*, 
+                       sub.subjcode, sub.subjdesc, sub.units,
+                       CONCAT(t.lastname, ', ', t.firstname) AS teacher_name
+                FROM enrollment_details ed
+                JOIN subjectoffered so ON ed.suboffid = so.suboffid
+                JOIN subjects sub ON so.subjid = sub.subjid
+                LEFT JOIN teachers t ON so.teacherid = t.teacherid
+                WHERE ed.enroll_id = ?
+            `;
+
+            conn.query(subjectsSql, [enroll_id], (err3, subjectRows) => {
+                if (err3) return res.status(500).json(err3);
+
+                return res.json({
+                    student: student,
+                    enroll_id: enroll_id,
+                    enrolledSubjects: subjectRows
+                });
+            });
+        });
     });
 });
 
@@ -52,6 +103,62 @@ router.get("/subjectoffered/:edpcode", (req, res) => {
         if (err) return res.status(500).json(err);
         if (rows.length === 0) return res.status(404).json({ message: 'Subject not found' });
         return res.json(rows[0]);
+    });
+});
+
+
+// GET enrollment by enroll_id
+router.get("/:enroll_id", (req, res) => {
+    let conn = connect();
+
+    const enrollSql = `
+        SELECT 
+            e.*,
+            s.*,
+            c.course_code,
+            c.course_desc
+        FROM enrollment e
+        JOIN students s ON e.student_id = s.id
+        LEFT JOIN course c ON s.course_id = c.course_id
+        WHERE e.enroll_id = ?
+    `;
+
+    conn.query(enrollSql, [req.params.enroll_id], (err, rows) => {
+
+        if (err) return res.status(500).json(err);
+
+        if (rows.length === 0) {
+            return res.status(404).json({
+                message: 'Enrollment not found'
+            });
+        }
+
+        const enrollment = rows[0];
+
+        const subjectsSql = `
+            SELECT 
+                so.*,
+                sub.subjcode,
+                sub.subjdesc,
+                sub.units,
+                CONCAT(t.lastname, ', ', t.firstname) AS teacher_name
+            FROM enrollment_details ed
+            JOIN subjectoffered so ON ed.suboffid = so.suboffid
+            JOIN subjects sub ON so.subjid = sub.subjid
+            LEFT JOIN teachers t ON so.teacherid = t.teacherid
+            WHERE ed.enroll_id = ?
+        `;
+
+        conn.query(subjectsSql, [req.params.enroll_id], (err2, subjectRows) => {
+
+            if (err2) return res.status(500).json(err2);
+
+            return res.json({
+                student: enrollment,
+                enroll_id: enrollment.enroll_id,
+                enrolledSubjects: subjectRows
+            });
+        });
     });
 });
 

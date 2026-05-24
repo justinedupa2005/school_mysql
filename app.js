@@ -8,6 +8,7 @@ const subjects = require("./db/subjects");
 const teachers = require("./db/teachers");
 const subjectoffered = require("./db/subjectoffered");
 const enrollment = require("./db/enrollment");
+const enrollmentlist = require("./db/enrollmentlist");
 
 const app = express();
 app.use(cors());
@@ -20,6 +21,7 @@ app.use('/subjects', subjects);
 app.use('/teachers', teachers);
 app.use('/subjectoffered', subjectoffered);
 app.use('/enrollment', enrollment);
+app.use('/enrollmentlist', enrollmentlist);
 
 app.get("/",(req,res)=>{
 	return res.json('hello world')
